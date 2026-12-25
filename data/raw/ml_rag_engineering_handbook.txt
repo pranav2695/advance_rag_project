@@ -1,0 +1,48 @@
+ENTERPRISE AI & ML ENGINEERING HANDBOOK (v2.4)
+Document ID: DOC-ENG-2026-01
+
+SECTION 1: MODEL DEPLOYMENT & INCIDENT CODES
+Policy ID: POL-ML-01
+All production Large Language Model (LLM) endpoints must enforce a fallback chain to prevent service outages during rate-limit exhaustion.
+When the primary endpoint returns HTTP status 429 (Rate Limit Exceeded) or error code ERR-LLM-429, the gateway must wait 200 milliseconds and automatically route the request to the secondary model pool.
+If the vector database connection fails with error code ERR-VEC-503, the system must return a graceful degradation message and log the incident to the monitoring dashboard within 5 seconds.
+Never commit API keys (such as GROQ_API_KEY, OPENAI_API_KEY, or GEMINI_API_KEY) into version control. All secrets must be stored in local .env files and excluded via .gitignore.
+
+SECTION 2: RAG CHUNKING & INDEXING STANDARDS
+Policy ID: POL-RAG-02
+Document ingestion pipelines must preserve source filename and page number metadata on every chunk to enable verifiable citations in the final response.
+For general technical documentation and internal handbooks, the recommended starting baseline for RecursiveCharacterTextSplitter is a chunk_size of 512 tokens with a chunk_overlap of 64 tokens (approximately 12.5% overlap).
+For short Frequently Asked Questions (FAQs), smaller chunks between 128 and 256 tokens are preferred to keep embedding vectors focused on a single intent.
+For dense legal agreements or narrative reports where context spans multiple paragraphs, chunk sizes between 512 and 1,024 tokens should be evaluated.
+Exception Rule: If a single document contains markdown tables or structured code blocks, fixed-size character splitting is prohibited because it splits column headers away from row values. Use Markdown header splitting or Parent-Child chunking instead.
+
+SECTION 3: RETRIEVAL, HYBRID SEARCH & RE-RANKING
+Policy ID: POL-RAG-03
+Production search pipelines must not rely solely on pure dense vector similarity when users query exact part numbers, policy IDs (like POL-RAG-03), or error codes (like ERR-VEC-503).
+Standard Architecture (Two-Stage Retrieval):
+- Stage 1 (Fast Candidate Fetch): Run Hybrid Search combining BM25 (sparse keyword index) and Dense Vector Search in parallel. Merge the two ranked lists using Reciprocal Rank Fusion (RRF) with constant k=60, returning the top 20 to 50 candidate chunks.
+- Stage 2 (Precision Re-Ranking): Pass the query and each candidate chunk together through a Cross-Encoder Reranker (such as BAAI/bge-reranker-base). Select only the top 3 to 5 highest-scoring chunks to insert into the LLM prompt.
+Latency SLA: End-to-end retrieval (Stage 1 + Stage 2) must complete in under 450 milliseconds at the 95th percentile (p95).
+
+SECTION 4: VECTOR STORAGE GUIDELINES (FAISS VS. CHROMA VS. QDRANT)
+Policy ID: POL-DB-04
+FAISS (Facebook AI Similarity Search) is an in-memory similarity search library, not a full vector database. It is approved for static research benchmarks and offline evaluation runs where document sets rarely change.
+Chroma (ChromaDB) is approved for local rapid prototyping when native disk persistence, CRUD operations, and metadata filtering (such as filtering by department or document version) are required.
+Qdrant and pgvector are the approved production vector databases for multi-tenant enterprise applications requiring hybrid sparse+dense storage, high availability, and role-based access control.
+
+SECTION 5: CLASSICAL ML & GRADIENT BOOSTING NOTES
+Policy ID: POL-ML-05
+For structured tabular datasets with under 1 million rows, Gradient Boosted Decision Trees (GBDTs) remain the preferred baseline over deep neural networks.
+- XGBoost: Traditionally grows trees level-wise (depth-wise) and approximates the loss function using a second-order Taylor expansion (gradients and Hessians).
+- LightGBM: Achieves faster training through Gradient-based One-Side Sampling (GOSS) and Exclusive Feature Bundling (EFB), growing trees leaf-wise.
+- CatBoost: Uses Oblivious (symmetric) Decision Trees and Ordered Boosting to prevent target leakage when encoding categorical features.
+Regularization Note: High tree counts (n_estimators) without learning rate shrinkage (eta) or early stopping make GBDTs highly vulnerable to overfitting. Always tune max_depth alongside learning_rate.
+
+SECTION 6: EVALUATION METRICS & GUARDRAILS
+Policy ID: POL-EVAL-06
+Every RAG release must be benchmarked against a golden dataset of at least 20 question-answer pairs.
+Required metrics:
+1. Recall@K: Measures whether the correct ground-truth chunk appears inside the top K retrieved results.
+2. Mean Reciprocal Rank (MRR): Rewards placing the most relevant chunk at rank #1 rather than rank #5.
+3. Groundedness (Faithfulness): Verifies that every claim in the LLM's answer is strictly supported by the retrieved context chunks.
+If no retrieved chunk scores above the reranker relevance threshold of 0.35, the assistant must refuse to guess and respond with: "I do not have enough verified context in the handbook to answer this."
