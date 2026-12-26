@@ -1,11 +1,12 @@
 from pathlib import Path 
 from typing import List
-
+import hashlib
 from langchain_community.document_loaders import TextLoader
 from langchain_core.documents import Document
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 
-def load_documents(file_path:str) -> List[Document]:
+
+def load_documents(file_path: str) -> List[Document]:
     """Load a plain text file and return a list of Langchain document objects."""
     path = Path(file_path)
     if not path.exists():
@@ -13,6 +14,7 @@ def load_documents(file_path:str) -> List[Document]:
     loader = TextLoader(str(path), encoding="utf-8")
     docs = loader.load()
     return docs
+
 
 def split_documents(
     docs: List[Document],
@@ -26,6 +28,10 @@ def split_documents(
         separators=["\n\n", "\n", " ", ""],
     )
     chunks = splitter.split_documents(docs)
+    for idx, chunk in enumerate(chunks):
+        source = chunk.metadata.get("source", "unknown")
+        raw_id = f"{source}::{idx}::{chunk.page_content}"
+        chunk.metadata["chunk_id"] = hashlib.sha256(raw_id.encode("utf-8")).hexdigest()[:16]
     return chunks
 
 

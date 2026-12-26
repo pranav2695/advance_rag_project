@@ -1,0 +1,17 @@
+experiment_name: "v2_hybrid_rrf_256"
+
+ingestion:
+  data_path: "data/raw/ml_rag_engineering_handbook.txt"
+  chunking_strategy: "recursive"
+  chunk_size: 256          # Upgraded from 512 -> sharper vectors
+  chunk_overlap: 32        # ~12.5% overlap
+
+vector_store:
+  type: "faiss"
+  persist_dir: "data/processed/faiss_v2_256"  # New folder so V1 stays untouched!
+
+retrieval:
+  strategy: "dense"       # "dense" (V1) vs "hybrid" (V2)
+  top_k: 3
+  candidate_k: 10          # Fetch top 10 from EACH retriever before RRF
+  rrf_k: 60
