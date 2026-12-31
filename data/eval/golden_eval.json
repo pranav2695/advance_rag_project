@@ -1,0 +1,14 @@
+[
+  {
+    "question": "What should the gateway do on ERR-VEC-503?",
+    "expected_substring": "ERR-VEC-503"
+  },
+  {
+    "question": "How do I stop my model from memorizing tabular training data?",
+    "expected_substring": "overfitting"
+  },
+  {
+    "question": "Which policy governs RAG citation requirements?",
+    "expected_substring": "POL-RAG-03"
+  }
+]
